@@ -11,6 +11,12 @@ The existing guides provide more detail:
 2. `PROJECT_TRANSFER_GUIDE.md`: moving or updating the project on another computer.
 3. `CMS_USER_GUIDE.md`: editing the website through the CMS without coding.
 
+## Deployment status and recent changes
+
+As of 1 December 2026, the rebuild is available for local verification. Deployment to the State Data Centre is pending.
+
+The CMS now saves relative paths for uploads from the original development host. When Express serves the built apps, it also rewrites matching URLs already stored in CMS content. The website and preview can then load those files from the current host.
+
 ## Project at a Glance
 
 The repository contains three applications that share one `package.json`, one
