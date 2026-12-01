@@ -20,6 +20,7 @@ import {
   permissionOptionsForCollection,
 } from "../shared/cmsPermissions.js";
 import { assertStrongPassword } from "../shared/passwordPolicy.js";
+import { rewriteStoredUpload } from "../shared/portableUploads.js";
 import { isValidVisitorCount, maxVisitorCount } from "../shared/visitorCount.js";
 import { config } from "./config.js";
 import { pool, withTransaction } from "./db.js";
@@ -43,6 +44,10 @@ import {
 
 const app = express();
 const ensureUploadDirectory = () => mkdirSync(config.uploadDir, { recursive: true });
+const serializePublicContent = (data) => JSON.stringify(
+  data,
+  config.serveBuiltApps ? (_key, value) => rewriteStoredUpload(value) : undefined
+);
 
 // Create runtime storage before static serving or upload middleware can use it.
 // The folder is intentionally gitignored and may not exist on a fresh checkout.
@@ -153,7 +158,7 @@ const readBootstrapPayload = async (language) => {
     : await readPublishedEntries();
   publishedRowsCache = { version: currentVersion, rows };
   const data = assembleBootstrap(rows, language);
-  const body = JSON.stringify({ data, generatedAt: new Date().toISOString() });
+  const body = serializePublicContent({ data, generatedAt: new Date().toISOString() });
   publicBootstrapCache.set(language, { version: data.contentVersion, body });
   return body;
 };
@@ -371,14 +376,14 @@ app.get("/api/content/preview/:token", async (req, res, next) => {
 
     res.set("Cache-Control", "no-store");
     res.set("Referrer-Policy", "no-referrer");
-    res.json({
+    res.type("application/json").send(serializePublicContent({
       data: {
         ...assembleBootstrap(rows, language),
         isPreview: true,
         previewRevision: preview.revision,
       },
       expiresAt: new Date(preview.expiresAt).toISOString(),
-    });
+    }));
   } catch (error) { next(error); }
 });
 
@@ -414,7 +419,7 @@ app.get("/api/content/:collection", async (req, res, next) => {
       ...localize({ ...row, collection: req.params.collection }, language),
     }));
     res.set("Cache-Control", "no-cache, must-revalidate");
-    res.json({ data: localized });
+    res.type("application/json").send(serializePublicContent({ data: localized }));
   } catch (error) { next(error); }
 });
 
@@ -1191,23 +1196,23 @@ if (config.serveBuiltApps) {
 
   const immutableAssets = { immutable: true, maxAge: "1y", fallthrough: true };
   const publicFiles = { index: false, maxAge: "1h", fallthrough: true };
-  const sendIndex = (file) => (_req, res) => {
+  const sendIndex = (root) => (_req, res) => {
     res.set("Cache-Control", "no-store");
-    res.sendFile(file);
+    res.sendFile("index.html", { root });
   };
 
   app.use("/cms/assets", express.static(resolve(adminDist, "assets"), immutableAssets));
   app.use("/cms", express.static(adminDist, publicFiles));
   app.get(/^\/cms(?:\/.*)?$/, (req, res, next) => {
     if (extname(req.path)) return next();
-    return sendIndex(adminIndex)(req, res);
+    return sendIndex(adminDist)(req, res);
   });
 
   app.use("/assets", express.static(resolve(websiteDist, "assets"), immutableAssets));
   app.use(express.static(websiteDist, publicFiles));
   app.get(/^\/(?!api(?:\/|$)|uploads(?:\/|$)|cms(?:\/|$)).*$/, (req, res, next) => {
     if (extname(req.path)) return next();
-    return sendIndex(websiteIndex)(req, res);
+    return sendIndex(websiteDist)(req, res);
   });
 }
 

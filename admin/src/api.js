@@ -1,3 +1,5 @@
+import { portableUploadPath } from "../../shared/portableUploads.js";
+
 const localHosts = new Set(["localhost", "192.168.100.64", "[::1]"]);
 const matchLocalBrowserHost = (value) => {
   const source = String(value || "");
@@ -91,7 +93,10 @@ export const api = async (path, options = {}) => {
 export const websiteUrl = resolveWebsiteUrl();
 
 export const mediaPreviewUrl = (value) => {
-  const source = String(value || "").trim();
+  const address = String(value || "").trim();
+  const source = import.meta.env.PROD && /^\/cms(?:\/|$)/i.test(window.location.pathname)
+    ? portableUploadPath(address)
+    : address;
   if (!source || /^(?:https?:|data:|blob:)/i.test(source)) return source;
   const base = source.startsWith("/uploads/") ? apiBaseUrl : websiteUrl.replace(/\/+$/, "");
   return `${base}/${source.replace(/^\/+/, "")}`;
